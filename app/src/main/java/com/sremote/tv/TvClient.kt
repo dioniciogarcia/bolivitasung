@@ -114,10 +114,25 @@ class TvClient private constructor(context: Context) {
   else if(code=="KEY_SOURCE"||code=="KEY_HOME"||code=="KEY_TV")activeInput.value=null
   ok
  }
+ fun sourceMacro(port:Int)=prefs.getString("source_macro_"+port,"") ?: ""
+ fun saveSourceMacros(one:String,two:String){require(Protocol.sourceSteps(one)!=null&&Protocol.sourceSteps(two)!=null);prefs.edit().putString("source_macro_1",one.trim()).putString("source_macro_2",two.trim()).apply();activeInput.value=null}
+ suspend fun sourceMenu(port:Int,steps:List<String>,interactive:Boolean=true):Boolean=gate.withLock {
+  if(!connectLocked(interactive))return@withLock false
+  activeInput.value=null
+  if(ws?.send(Protocol.key("KEY_SOURCE"))!=true){close();message.value="Source command not sent";return@withLock false}
+  if(steps.isEmpty()){message.value="Select HDMI "+port+" on the TV using the arrows. Hold a shortcut to set up one-tap switching.";return@withLock true}
+  delay(1000)
+  for(key in steps){
+   if(!authorized||ws?.send(Protocol.key(key))!=true){close();message.value="Input sequence interrupted";return@withLock false}
+   delay(180)
+  }
+  message.value="HDMI "+port+" sequence sent — check TV"
+  true
+ }
  suspend fun switch(which:String,interactive:Boolean=true):Boolean {
-  val p=input(which); val ok=send(Protocol.hdmi(p),interactive)
-  if(ok){activeInput.value=p;message.value="HDMI "+p+" requested"}
-  return ok
+  val p=input(which)
+  val steps=Protocol.sourceSteps(sourceMacro(p)) ?: emptyList()
+  return sourceMenu(p,steps,interactive)
  }
  suspend fun power():Boolean=gate.withLock {
   if(authorized || (prefs.getBoolean("paired_"+ip,false)&&connectLocked(false))) {

@@ -28,7 +28,7 @@ object QuickControls {
   if(!tv.prefs.getBoolean("notification",false)){mgr.cancel(ID);return}
   if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
   mgr.createNotificationChannel(NotificationChannel(CHANNEL,"TV quick controls",NotificationManager.IMPORTANCE_LOW).apply{setShowBadge(false)})
-  val n=Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_remote).setContentTitle(tv.deviceName.value).setContentText(tv.prefs.getString("room","")?.takeIf{it.isNotBlank()} ?: "Tap to open remote").setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
+  val n=Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_remote).setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources,R.drawable.launcher_remote)).setContentTitle(tv.deviceName.value).setContentText(tv.prefs.getString("room","")?.takeIf{it.isNotBlank()} ?: "Tap to open remote").setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
    .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_ps),"PS5",action(c,"ps")).build())
    .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_streamer),"Google TV",action(c,"google")).build())
    .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_power),"Power",action(c,"power")).build())
@@ -40,7 +40,7 @@ class QuickReceiver:BroadcastReceiver(){
  override fun onReceive(c:Context,intent:Intent){
   if(intent.action!="com.sremote.tv.ACTION")return
   val cmd=intent.getStringExtra("command")?:return;val tv=TvClient.get(c);val pending=goAsync()
-  tv.scope.launch{try{val ok=withTimeoutOrNull(8000){when(cmd){"ps","google"->tv.switch(cmd,false);"power"->tv.power();"KEY_VOLUP","KEY_VOLDOWN"->tv.send(cmd,false);else->false}}==true;withContext(Dispatchers.Main){if(!ok)Toast.makeText(c,"Open S Remote to check connection",Toast.LENGTH_SHORT).show();QuickControls.show(c)}}finally{pending.finish()}}
+  tv.scope.launch{try{val ok=withTimeoutOrNull(8000){when(cmd){"ps","google"->tv.switch(cmd,false);"power"->tv.power();"KEY_VOLUP","KEY_VOLDOWN"->tv.send(cmd,false);else->false}}==true;withContext(Dispatchers.Main){if(!ok)Toast.makeText(c,"Open S Remote to check connection",Toast.LENGTH_SHORT).show() else if(cmd in listOf("ps","google")&&tv.sourceMacro(tv.input(cmd)).isBlank())Toast.makeText(c,"Select the input on your TV",Toast.LENGTH_SHORT).show();QuickControls.show(c)}}finally{pending.finish()}}
  }
 }
 class RemoteWidget:AppWidgetProvider(){

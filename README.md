@@ -8,3 +8,6 @@ Refined compact remote layout, adaptive directional pad, touchpad and playback p
 
 ## v0.3.0
 PlayStation brand silhouette from [Simple Icons](https://simpleicons.org/) (CC0 artwork; brand trademarks remain with their owners), custom Google TV Streamer and remote illustration inspired by Google's device, decoded TV display names and optional local alias, animated last-requested input highlighting, long-press input editing, and press-and-hold volume/channel/directional repeat. Source indicator is not live HDMI readback. No changes to the pairing protocol. Wear OS is the next separate milestone.
+
+## v0.4.0
+User-supplied launcher artwork. HDMI shortcuts open the local Source menu rather than silently sending ignored direct HDMI keys. Long-press either shortcut, configure and test the per-port navigation sequence in Preferences for one-tap operation. Empty sequences open Source for manual selection. Menu position and available inputs are firmware-dependent; no live source verification. The TV connection and token storage are unchanged.

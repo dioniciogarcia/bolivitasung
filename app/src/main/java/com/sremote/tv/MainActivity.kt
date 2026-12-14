@@ -126,7 +126,7 @@ class MainActivity:ComponentActivity(){
         }
         Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceEvenly){SmallKey(Icons.Default.Reply,"Back"){press("KEY_RETURN")};SmallKey(Icons.Default.Home,"Home"){press("KEY_HOME")};SmallKey(Icons.Default.VolumeOff,"Mute"){press("KEY_MUTE")};SmallKey(Icons.Default.Settings,"TV settings"){press("KEY_MENU")};SmallKey(Icons.Default.Dialpad,"Directional remote"){ui.launch{pager.animateScrollToPage(0)}}}}
        }
-       if(message.isNotBlank()&&!message.startsWith("HDMI "))Text(message,style=MaterialTheme.typography.bodySmall,color=colors.onSurface.copy(alpha=.7f),modifier=Modifier.padding(horizontal=4.dp))
+       if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=colors.onSurface.copy(alpha=.7f),modifier=Modifier.padding(horizontal=4.dp))
        Spacer(Modifier.weight(1f))
        Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){
         Row(Modifier.fillMaxWidth().padding(vertical=3.dp),horizontalArrangement=Arrangement.SpaceEvenly){SmallKey(Icons.Default.FastRewind,"Rewind"){press("KEY_REWIND")};SmallKey(Icons.Default.PlayArrow,"Play"){press("KEY_PLAY")};SmallKey(Icons.Default.Pause,"Pause"){press("KEY_PAUSE")};SmallKey(Icons.Default.FastForward,"Forward"){press("KEY_FF")}}
@@ -216,8 +216,20 @@ class MainActivity:ComponentActivity(){
   var ip by remember{mutableStateOf(tv.ip)};var mac by remember{mutableStateOf(tv.mac)};var plain by remember{mutableStateOf(tv.prefs.getBoolean("plain",false))};var error by remember{mutableStateOf("")}
   var room by remember{mutableStateOf(tv.prefs.getString("room","") ?: "")}
   var alias by remember{mutableStateOf(tv.prefs.getString("alias","") ?: "")}
+  var macro1 by remember{mutableStateOf(tv.sourceMacro(1))}
+  var macro2 by remember{mutableStateOf(tv.sourceMacro(2))}
+  var testing by remember{mutableStateOf(false)}
+  fun testSource(port:Int,raw:String){
+   val steps=Protocol.sourceSteps(raw)
+   if(steps==null){error="Use up to 12 LEFT, RIGHT, UP, DOWN commands ending with ENTER.";return}
+   testing=true;error=""
+   ui.launch {
+    val ok=withContext(Dispatchers.IO){tv.sourceMenu(port,steps,false)}
+    testing=false;error=if(ok) "Watch the TV to confirm the source." else "Source test failed. Connect to the TV first."
+   }
+  }
   var scanning by remember{mutableStateOf(false)};var devices by remember{mutableStateOf(emptyList<TvClient.TvInfo>())};val ui=rememberCoroutineScope()
-  fun save(reset:Boolean){if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.prefs.edit().putString("room",room.trim()).apply();tv.setAlias(alias.trim());QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
+  fun save(reset:Boolean){if(Protocol.sourceSteps(macro1)==null||Protocol.sourceSteps(macro2)==null){error="Invalid HDMI sequence. End with ENTER, or leave blank.";return};if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.saveSourceMacros(macro1,macro2);tv.prefs.edit().putString("room",room.trim()).apply();tv.setAlias(alias.trim());QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
   AlertDialog(onDismissRequest=close,title={Text(tr("Preferences","Preferencias"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    PrefSection(tr("Connection","Conexión"))
    OutlinedTextField(ip,{ip=it},label={Text("TV IP")},singleLine=true,placeholder={Text("192.168.1.100")})
@@ -230,7 +242,13 @@ class MainActivity:ComponentActivity(){
    OutlinedTextField(room,{room=it},label={Text(tr("Room (optional)","Habitación (opcional)"))},singleLine=true)
    HorizontalDivider();PrefSection(tr("HDMI shortcuts","Entradas HDMI"))
    Text("PS5: HDMI "+ps+" / Google TV: HDMI "+google)
-   Text(tr("Hold an HDMI shortcut to edit it. The dot shows the last requested input, not a live source reading.","Mantén pulsada una entrada para editarla. El punto indica la última entrada solicitada."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface.copy(alpha=.65f))
+   Text(tr("Direct HDMI keys may be ignored by this TV. Shortcuts now open Source. Add a navigation sequence for each port to automate switching. Leave blank to choose manually.","Las entradas abren el menú Fuente. Configura una secuencia por puerto o déjala vacía para seleccionar manualmente."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface.copy(alpha=.75f))
+   Text(tr("Use LEFT, RIGHT, UP, DOWN, ENTER. Example: LEFT LEFT RIGHT ENTER. Test from both current HDMI inputs before saving; menus can remember their position.","Usa LEFT, RIGHT, UP, DOWN, ENTER. Prueba desde ambas entradas antes de guardar."),style=MaterialTheme.typography.bodySmall)
+   OutlinedTextField(macro1,{macro1=it},label={Text("HDMI 1 sequence")},placeholder={Text("LEFT RIGHT ENTER")},singleLine=false,maxLines=3)
+   OutlinedButton(enabled=!testing,onClick={testSource(1,macro1)}){Text(tr("Test HDMI 1","Probar HDMI 1"))}
+   OutlinedTextField(macro2,{macro2=it},label={Text("HDMI 2 sequence")},placeholder={Text("LEFT RIGHT RIGHT ENTER")},singleLine=false,maxLines=3)
+   OutlinedButton(enabled=!testing,onClick={testSource(2,macro2)}){Text(tr("Test HDMI 2","Probar HDMI 2"))}
+   TextButton(enabled=!testing,onClick={testSource(1,"")}){Text(tr("Open source menu only","Abrir menú de fuentes"))}
    OutlinedButton(onClick={ports(google,ps)}){Text(tr("Swap HDMI ports","Intercambiar puertos"))}
    HorizontalDivider();PrefSection(tr("Controls","Controles"))
    PrefRow(tr("Phone volume buttons","Botones de volumen"),hardware){pref("hardware",it)}
