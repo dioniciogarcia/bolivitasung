@@ -5,3 +5,6 @@ GitHub Actions builds a debug APK on every push. Download the S-Remote-debug art
 
 ## v0.2.0
 Refined compact remote layout, adaptive directional pad, touchpad and playback panels, grouped preferences, optional room label and updated quick-control widget. The network protocol and existing pairing preferences are unchanged. Input highlighting indicates the last requested input, not confirmed TV source. Android controls the notification shade appearance. Independently built debug APKs may have different signing keys; if Android rejects an update, uninstall the older debug version and pair again.
+
+## v0.3.0
+PlayStation brand silhouette from [Simple Icons](https://simpleicons.org/) (CC0 artwork; brand trademarks remain with their owners), custom Google TV Streamer and remote illustration inspired by Google's device, decoded TV display names and optional local alias, animated last-requested input highlighting, long-press input editing, and press-and-hold volume/channel/directional repeat. Source indicator is not live HDMI readback. No changes to the pairing protocol. Wear OS is the next separate milestone.

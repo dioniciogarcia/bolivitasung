@@ -9,6 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -37,6 +40,7 @@ import androidx.core.view.WindowCompat
 import kotlinx.coroutines.*
 import kotlin.math.abs
 
+@OptIn(ExperimentalFoundationApi::class)
 class MainActivity:ComponentActivity(){
  private lateinit var tv:TvClient
  private var foreground=false
@@ -84,7 +88,7 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)){
      Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
       IconButton(onClick={tv.scope.launch{tv.power()}}){Icon(Icons.Default.PowerSettingsNew,"Power",tint=Color(0xFFEB5962),modifier=Modifier.size(27.dp))}
-      Column(Modifier.weight(1f).padding(start=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(name,style=MaterialTheme.typography.bodyLarge,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Box(Modifier.size(6.dp).clip(CircleShape).background(if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.35f)));Text(if(state=="Connected")tr("Connected","Conectado") else state,style=MaterialTheme.typography.labelSmall,color=if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.65f),maxLines=1,overflow=TextOverflow.Ellipsis)}}
+      Column(Modifier.weight(1f).padding(start=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(name,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Box(Modifier.size(6.dp).clip(CircleShape).background(if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.35f)));Text(if(state=="Connected")tr("Connected","Conectado") else state,style=MaterialTheme.typography.labelSmall,color=if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.65f),maxLines=1,overflow=TextOverflow.Ellipsis)}}
       IconButton(onClick={tv.scope.launch{tv.connect()}}){Icon(Icons.Default.Refresh,"Reconnect",modifier=Modifier.size(22.dp))}
       Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Menu",modifier=Modifier.size(22.dp))};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
        DropdownMenuItem(text={Text(tr("Preferences","Preferencias"))},onClick={menu=false;settings=true})
@@ -97,8 +101,8 @@ class MainActivity:ComponentActivity(){
        val padSize=(availableHeight-330.dp).coerceIn(184.dp,228.dp)
        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min=availableHeight),verticalArrangement=Arrangement.spacedBy(10.dp)){
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        InputCard("PS5",ps,R.drawable.ic_ps,active==ps,Modifier.weight(1f)){select("ps")}
-        InputCard("Google TV",google,R.drawable.ic_streamer,active==google,Modifier.weight(1f)){select("google")}
+        InputCard("PS5",ps,R.drawable.ic_ps,active==ps,Modifier.weight(1f),{settings=true}){select("ps")}
+        InputCard("Google TV",google,R.drawable.ic_streamer,active==google,Modifier.weight(1f),{settings=true}){select("google")}
        }
        HorizontalDivider(color=colors.onSurface.copy(alpha=.08f),modifier=Modifier.padding(horizontal=3.dp))
        if(page==0){
@@ -134,7 +138,7 @@ class MainActivity:ComponentActivity(){
     }
    }
    if(numbers)AlertDialog(onDismissRequest={numbers=false},title={Text("123")},text={Column{listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("0","Enter","Back")).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){row.forEach{n->TextButton(onClick={press(when(n){"Enter"->"KEY_ENTER";"Back"->"KEY_RETURN";else->"KEY_"+n})}){Text(n)}}}}}},confirmButton={TextButton(onClick={numbers=false}){Text(tr("Close","Cerrar"))}})
-   if(settings)SettingsDialog(tr,ps,google,hardware,stay,haptic,dark,spanish,notify,{settings=false},{p,g->ps=p;google=g;tv.prefs.edit().putInt("ps",p).putInt("google",g).apply();QuickControls.show(this@MainActivity)}){key,v->
+   if(settings)SettingsDialog(tr,ps,google,hardware,stay,haptic,dark,spanish,notify,{settings=false},{p,g->ps=p;google=g;tv.activeInput.value=null;tv.prefs.edit().putInt("ps",p).putInt("google",g).apply();QuickControls.show(this@MainActivity)}){key,v->
     when(key){
      "hardware"->hardware=v;"awake"->{stay=v;awake(v)};"haptic"->haptic=v;"dark"->dark=v;"spanish"->spanish=v
      "notification"->{notify=v;if(v&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)}
@@ -143,12 +147,15 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
- @Composable private fun InputCard(title:String,port:Int,icon:Int,active:Boolean,modifier:Modifier,click:()->Unit){
+ @Composable private fun InputCard(title:String,port:Int,icon:Int,active:Boolean,modifier:Modifier,edit:()->Unit,click:()->Unit){
   val c=MaterialTheme.colorScheme
-  Card(onClick=click,modifier=modifier.height(66.dp),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,if(active)c.primary.copy(alpha=.6f) else c.onSurface.copy(alpha=.05f)),colors=CardDefaults.cardColors(containerColor=if(active)c.primary.copy(alpha=.09f) else c.surface)){
-   Row(Modifier.fillMaxSize().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically){
-    Icon(painterResource(icon),title,tint=if(icon==R.drawable.ic_ps)c.onSurface else Color.Unspecified,modifier=Modifier.size(30.dp))
-    Spacer(Modifier.width(9.dp))
+  val fill by animateColorAsState(if(active)c.primary.copy(alpha=.09f) else c.surface,label="inputFill")
+  val edge by animateColorAsState(if(active)c.primary.copy(alpha=.6f) else c.onSurface.copy(alpha=.05f),label="inputEdge")
+  val shape=RoundedCornerShape(16.dp)
+  Surface(modifier=modifier.height(66.dp).clip(shape).combinedClickable(onClick=click,onLongClick=edit,onLongClickLabel="Edit HDMI shortcuts"),shape=shape,border=BorderStroke(1.dp,edge),color=fill){
+   Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Icon(painterResource(icon),title,tint=if(icon==R.drawable.ic_ps)c.onSurface else Color.Unspecified,modifier=Modifier.size(34.dp))
+    Spacer(Modifier.width(8.dp))
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
      Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text("HDMI "+port,style=MaterialTheme.typography.labelSmall,color=c.onSurface.copy(alpha=.6f))
@@ -158,9 +165,21 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun SmallKey(icon:ImageVector,desc:String,click:()->Unit){IconButton(onClick=click,modifier=Modifier.size(48.dp)){Icon(icon,desc,modifier=Modifier.size(22.dp))}}
- @Composable private fun RoundKey(icon:ImageVector,desc:String,click:()->Unit){
+ @Composable private fun RepeatKey(icon:ImageVector,desc:String,modifier:Modifier=Modifier,repeat:Boolean=false,click:()->Unit){
   val c=MaterialTheme.colorScheme
-  Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(c.surfaceVariant,c.surfaceVariant.copy(alpha=.65f)))).border(1.dp,c.onSurface.copy(alpha=.055f),CircleShape).clickable(onClick=click),contentAlignment=Alignment.Center){Icon(icon,desc,modifier=Modifier.size(25.dp))}
+  val source=remember{MutableInteractionSource()}
+  val held by source.collectIsPressedAsState()
+  val latestClick by rememberUpdatedState(click)
+  LaunchedEffect(held,repeat){
+   if(held&&repeat){delay(650);while(true){latestClick();delay(145)}}
+  }
+  Box(modifier.clip(CircleShape).combinedClickable(interactionSource=source,indication=null,onClick=click,onLongClick=if(repeat)click else null),contentAlignment=Alignment.Center){
+   Icon(icon,desc,modifier=Modifier.size(25.dp),tint=c.onSurface.copy(alpha=if(held).70f else 1f))
+  }
+ }
+ @Composable private fun RoundKey(icon:ImageVector,desc:String,repeat:Boolean=false,click:()->Unit){
+  val c=MaterialTheme.colorScheme
+  RepeatKey(icon,desc,Modifier.size(48.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(c.surfaceVariant,c.surfaceVariant.copy(alpha=.65f)))).border(1.dp,c.onSurface.copy(alpha=.055f),CircleShape),repeat,click)
  }
  @Composable private fun Rocker(label:String,plus:ImageVector,minus:ImageVector,extra:ImageVector,k1:String,k2:String,k3:String,modifier:Modifier,press:(String)->Unit){
   val c=MaterialTheme.colorScheme
@@ -168,9 +187,9 @@ class MainActivity:ComponentActivity(){
    Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
      Text(label,Modifier.weight(1f).padding(start=7.dp),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Medium,color=c.onSurface.copy(alpha=.6f))
-     RoundKey(plus,label+" up"){press(k1)}
+     RoundKey(plus,label+" up",true){press(k1)}
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RoundKey(extra,if(label=="VOL")"Mute" else "Source"){press(k3)};RoundKey(minus,label+" down"){press(k2)}}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RoundKey(extra,if(label=="VOL")"Mute" else "Source"){press(k3)};RoundKey(minus,label+" down",true){press(k2)}}
    }
   }
  }
@@ -179,10 +198,10 @@ class MainActivity:ComponentActivity(){
   BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
    val side=minOf(maxWidth,preferredSize)
    Box(Modifier.size(side).clip(CircleShape).background(Brush.verticalGradient(listOf(c.surfaceVariant,c.surfaceVariant.copy(alpha=.72f)))).border(1.dp,c.onSurface.copy(alpha=.09f),CircleShape)){
-    IconButton(onClick={press("KEY_UP")},modifier=Modifier.align(Alignment.TopCenter).padding(top=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowUp,"Up",modifier=Modifier.size(28.dp))}
-    IconButton(onClick={press("KEY_DOWN")},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowDown,"Down",modifier=Modifier.size(28.dp))}
-    IconButton(onClick={press("KEY_LEFT")},modifier=Modifier.align(Alignment.CenterStart).padding(start=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowLeft,"Left",modifier=Modifier.size(28.dp))}
-    IconButton(onClick={press("KEY_RIGHT")},modifier=Modifier.align(Alignment.CenterEnd).padding(end=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowRight,"Right",modifier=Modifier.size(28.dp))}
+    RepeatKey(Icons.Default.KeyboardArrowUp,"Up",Modifier.align(Alignment.TopCenter).padding(top=3.dp).size(side*.29f),true){press("KEY_UP")}
+    RepeatKey(Icons.Default.KeyboardArrowDown,"Down",Modifier.align(Alignment.BottomCenter).padding(bottom=3.dp).size(side*.29f),true){press("KEY_DOWN")}
+    RepeatKey(Icons.Default.KeyboardArrowLeft,"Left",Modifier.align(Alignment.CenterStart).padding(start=3.dp).size(side*.29f),true){press("KEY_LEFT")}
+    RepeatKey(Icons.Default.KeyboardArrowRight,"Right",Modifier.align(Alignment.CenterEnd).padding(end=3.dp).size(side*.29f),true){press("KEY_RIGHT")}
     Box(Modifier.align(Alignment.Center).size(side*.45f).clip(CircleShape).background(c.surface).border(1.dp,c.onSurface.copy(alpha=.1f),CircleShape).clickable{press("KEY_ENTER")},contentAlignment=Alignment.Center){Text("OK",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Medium)}
    }
   }
@@ -196,8 +215,9 @@ class MainActivity:ComponentActivity(){
  @Composable private fun SettingsDialog(tr:(String,String)->String,ps:Int,google:Int,hardware:Boolean,stay:Boolean,haptic:Boolean,dark:Boolean,spanish:Boolean,notify:Boolean,close:()->Unit,ports:(Int,Int)->Unit,pref:(String,Boolean)->Unit){
   var ip by remember{mutableStateOf(tv.ip)};var mac by remember{mutableStateOf(tv.mac)};var plain by remember{mutableStateOf(tv.prefs.getBoolean("plain",false))};var error by remember{mutableStateOf("")}
   var room by remember{mutableStateOf(tv.prefs.getString("room","") ?: "")}
+  var alias by remember{mutableStateOf(tv.prefs.getString("alias","") ?: "")}
   var scanning by remember{mutableStateOf(false)};var devices by remember{mutableStateOf(emptyList<TvClient.TvInfo>())};val ui=rememberCoroutineScope()
-  fun save(reset:Boolean){if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.prefs.edit().putString("room",room.trim()).apply();QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
+  fun save(reset:Boolean){if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.prefs.edit().putString("room",room.trim()).apply();tv.setAlias(alias.trim());QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
   AlertDialog(onDismissRequest=close,title={Text(tr("Preferences","Preferencias"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    PrefSection(tr("Connection","Conexión"))
    OutlinedTextField(ip,{ip=it},label={Text("TV IP")},singleLine=true,placeholder={Text("192.168.1.100")})
@@ -206,9 +226,11 @@ class MainActivity:ComponentActivity(){
    OutlinedButton(enabled=!scanning,onClick={scanning=true;ui.launch{devices=tv.discover();scanning=false;if(devices.isEmpty())error="No TVs found; enter IP manually."}}){Text(if(scanning)"Searching…" else tr("Discover TVs","Buscar TV"))}
    devices.forEach{d->TextButton(onClick={ip=d.ip;mac=d.mac;error=""}){Text(d.name+" · "+d.ip)}}
    TextButton(onClick={save(true)}){Text(tr("Reset pairing","Reiniciar conexión"))}
+   OutlinedTextField(alias,{alias=it},label={Text(tr("TV display name (optional)","Nombre del TV (opcional)"))},singleLine=true)
    OutlinedTextField(room,{room=it},label={Text(tr("Room (optional)","Habitación (opcional)"))},singleLine=true)
    HorizontalDivider();PrefSection(tr("HDMI shortcuts","Entradas HDMI"))
    Text("PS5: HDMI "+ps+" / Google TV: HDMI "+google)
+   Text(tr("Hold an HDMI shortcut to edit it. The dot shows the last requested input, not a live source reading.","Mantén pulsada una entrada para editarla. El punto indica la última entrada solicitada."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface.copy(alpha=.65f))
    OutlinedButton(onClick={ports(google,ps)}){Text(tr("Swap HDMI ports","Intercambiar puertos"))}
    HorizontalDivider();PrefSection(tr("Controls","Controles"))
    PrefRow(tr("Phone volume buttons","Botones de volumen"),hardware){pref("hardware",it)}

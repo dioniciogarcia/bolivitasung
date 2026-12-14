@@ -32,7 +32,9 @@ class TvClient private constructor(context: Context) {
  val state=MutableStateFlow("Disconnected")
  val message=MutableStateFlow("")
  val activeInput=MutableStateFlow<Int?>(null)
- val deviceName=MutableStateFlow(prefs.getString("name","Samsung TV") ?: "Samsung TV")
+ private fun displayName(raw:String):String = prefs.getString("alias","")?.trim()?.takeIf{it.isNotBlank()} ?: android.text.Html.fromHtml(raw,android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim().ifBlank{"Samsung TV"}
+ val deviceName=MutableStateFlow(displayName(prefs.getString("name","Samsung TV") ?: "Samsung TV"))
+ fun setAlias(value:String){prefs.edit().putString("alias",value).apply();deviceName.value=displayName(prefs.getString("name","Samsung TV") ?: "Samsung TV")}
  val ip get()=prefs.getString("ip","") ?: ""
  val mac get()=prefs.getString("mac","") ?: ""
  fun input(which:String)=prefs.getInt(which,if(which=="ps")1 else 2)
@@ -101,7 +103,7 @@ class TvClient private constructor(context: Context) {
   })
   val ok=try { withTimeoutOrNull(if(interactive)25000L else 3500L){result.await()}==true } catch(e:CancellationException){close();throw e}
   if(!ok){close();message.value="Connection failed. Check TV, pairing and port in Preferences."}
-  else scope.launch { info(address,net)?.let { d -> if(ip==address){deviceName.value=d.name;val e=prefs.edit().putString("name",d.name);if(runCatching{Protocol.magic(d.mac)}.isSuccess && d.mac.replace(":","").any{it!='0'})e.putString("mac",d.mac);e.apply()} } }
+  else scope.launch { info(address,net)?.let { d -> if(ip==address){deviceName.value=displayName(d.name);val e=prefs.edit().putString("name",d.name);if(runCatching{Protocol.magic(d.mac)}.isSuccess && d.mac.replace(":","").any{it!='0'})e.putString("mac",d.mac);e.apply()} } }
   return ok
  }
  suspend fun connect(interactive:Boolean=true)=gate.withLock { connectLocked(interactive) }
@@ -109,6 +111,7 @@ class TvClient private constructor(context: Context) {
   if(!connectLocked(interactive))return@withLock false
   val ok=ws?.send(Protocol.key(code))==true
   if(!ok){close();message.value="Command not sent"}
+  else if(code=="KEY_SOURCE"||code=="KEY_HOME"||code=="KEY_TV")activeInput.value=null
   ok
  }
  suspend fun switch(which:String,interactive:Boolean=true):Boolean {
