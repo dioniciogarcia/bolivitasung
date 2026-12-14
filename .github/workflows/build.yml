@@ -26,9 +26,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle --no-daemon testDebugUnitTest assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk S-Remote-v0.1.0.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk S-Remote-v0.2.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: S-Remote-debug
-          path: S-Remote-v0.1.0.apk
+          path: S-Remote-v0.2.0.apk
           if-no-files-found: error

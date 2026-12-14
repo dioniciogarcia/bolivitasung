@@ -17,6 +17,7 @@ object QuickControls {
  fun open(c:Context)=PendingIntent.getActivity(c,10,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
  private fun action(c:Context,cmd:String)=PendingIntent.getBroadcast(c,cmd.hashCode(),Intent(c,QuickReceiver::class.java).setAction("com.sremote.tv.ACTION").putExtra("command",cmd),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
  fun views(c:Context)=RemoteViews(c.packageName,R.layout.remote_widget).apply{
+  setTextViewText(R.id.open,TvClient.get(c).deviceName.value)
   setOnClickPendingIntent(R.id.open,open(c))
   mapOf(R.id.ps to "ps",R.id.google to "google",R.id.power to "power",R.id.down to "KEY_VOLDOWN",R.id.up to "KEY_VOLUP").forEach{(id,cmd)->setOnClickPendingIntent(id,action(c,cmd))}
  }
@@ -27,10 +28,10 @@ object QuickControls {
   if(!tv.prefs.getBoolean("notification",false)){mgr.cancel(ID);return}
   if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
   mgr.createNotificationChannel(NotificationChannel(CHANNEL,"TV quick controls",NotificationManager.IMPORTANCE_LOW).apply{setShowBadge(false)})
-  val n=Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_remote).setContentTitle(tv.deviceName.value).setContentText("Tap to open remote").setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
+  val n=Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_remote).setContentTitle(tv.deviceName.value).setContentText(tv.prefs.getString("room","")?.takeIf{it.isNotBlank()} ?: "Tap to open remote").setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
    .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_ps),"PS5",action(c,"ps")).build())
    .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_streamer),"Google TV",action(c,"google")).build())
-   .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_remote),"Power",action(c,"power")).build())
+   .addAction(Notification.Action.Builder(Icon.createWithResource(c,R.drawable.ic_power),"Power",action(c,"power")).build())
    .setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(views(c)).build()
   mgr.notify(ID,n)
  }

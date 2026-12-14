@@ -24,12 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.*
@@ -63,10 +65,15 @@ class MainActivity:ComponentActivity(){
   var dark by remember{mutableStateOf(tv.prefs.getBoolean("dark",true))};var spanish by remember{mutableStateOf(tv.prefs.getBoolean("spanish",false))}
   var hardware by remember{mutableStateOf(tv.prefs.getBoolean("hardware",true))};var haptic by remember{mutableStateOf(tv.prefs.getBoolean("haptic",true))}
   var stay by remember{mutableStateOf(tv.prefs.getBoolean("awake",false))};var notify by remember{mutableStateOf(tv.prefs.getBoolean("notification",false))}
+  DisposableEffect(Unit){
+   val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(key=="notification")notify=tv.prefs.getBoolean("notification",false)}
+   tv.prefs.registerOnSharedPreferenceChangeListener(listener)
+   onDispose{tv.prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+  }
   var ps by remember{mutableIntStateOf(tv.input("ps"))};var google by remember{mutableIntStateOf(tv.input("google"))}
   val pager=rememberPagerState{2};val ui=rememberCoroutineScope();val feedback=LocalHapticFeedback.current
   val tr:(String,String)->String={en,es->if(spanish)es else en}
-  val colors=if(dark)darkColorScheme(background=Color(0xFF090909),surface=Color(0xFF202020),surfaceVariant=Color(0xFF303030),primary=Color(0xFFA6C4E6),onSurface=Color(0xFFECECEC),onBackground=Color(0xFFECECEC)) else lightColorScheme(background=Color(0xFFF7F7F7),surface=Color.White,surfaceVariant=Color(0xFFEAEAEA),primary=Color(0xFF315E8E))
+  val colors=if(dark)darkColorScheme(background=Color(0xFF0B0B0C),surface=Color(0xFF1C1C1E),surfaceVariant=Color(0xFF2B2B2E),primary=Color(0xFF9CB9DB),onSurface=Color(0xFFECECEC),onBackground=Color(0xFFECECEC)) else lightColorScheme(background=Color(0xFFF7F7F7),surface=Color.White,surfaceVariant=Color(0xFFEAEAEA),primary=Color(0xFF315E8E))
   val press:(String)->Unit={key->if(haptic)feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove);command(key)}
   val select:(String)->Unit={which->if(haptic)feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove);tv.scope.launch{tv.switch(which,false)}}
   SideEffect{WindowCompat.getInsetsController(window,window.decorView).apply{isAppearanceLightStatusBars=!dark;isAppearanceLightNavigationBars=!dark}}
@@ -75,48 +82,55 @@ class MainActivity:ComponentActivity(){
   MaterialTheme(colorScheme=colors){
    Surface(Modifier.fillMaxSize(),color=colors.background){
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)){
-     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-      IconButton(onClick={tv.scope.launch{tv.power()}}){Icon(Icons.Default.PowerSettingsNew,"Power",tint=Color(0xFFEB5962),modifier=Modifier.size(31.dp))}
-      Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium,maxLines=1,fontWeight=FontWeight.SemiBold);Text(if(state=="Connected")tr("● Connected","● Conectado") else state,style=MaterialTheme.typography.labelSmall,color=if(state=="Connected")Color(0xFF77AF89) else colors.onSurface.copy(alpha=.65f))}
-      IconButton(onClick={tv.scope.launch{tv.connect()}}){Icon(Icons.Default.Refresh,"Reconnect")}
-      Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Menu")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+     Row(Modifier.fillMaxWidth().padding(top=4.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+      IconButton(onClick={tv.scope.launch{tv.power()}}){Icon(Icons.Default.PowerSettingsNew,"Power",tint=Color(0xFFEB5962),modifier=Modifier.size(27.dp))}
+      Column(Modifier.weight(1f).padding(start=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(name,style=MaterialTheme.typography.bodyLarge,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Box(Modifier.size(6.dp).clip(CircleShape).background(if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.35f)));Text(if(state=="Connected")tr("Connected","Conectado") else state,style=MaterialTheme.typography.labelSmall,color=if(state=="Connected")Color(0xFF78B991) else colors.onSurface.copy(alpha=.65f),maxLines=1,overflow=TextOverflow.Ellipsis)}}
+      IconButton(onClick={tv.scope.launch{tv.connect()}}){Icon(Icons.Default.Refresh,"Reconnect",modifier=Modifier.size(22.dp))}
+      Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Menu",modifier=Modifier.size(22.dp))};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
        DropdownMenuItem(text={Text(tr("Preferences","Preferencias"))},onClick={menu=false;settings=true})
        DropdownMenuItem(text={Text(tr("TV settings","Ajustes TV"))},onClick={menu=false;press("KEY_MENU")})
       }}
      }
      HorizontalPager(state=pager,modifier=Modifier.weight(1f).fillMaxWidth()){page->
-      Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+      BoxWithConstraints(Modifier.fillMaxSize()){
+       val availableHeight=maxHeight
+       val padSize=(availableHeight-330.dp).coerceIn(184.dp,228.dp)
+       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min=availableHeight),verticalArrangement=Arrangement.spacedBy(10.dp)){
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
         InputCard("PS5",ps,R.drawable.ic_ps,active==ps,Modifier.weight(1f)){select("ps")}
         InputCard("Google TV",google,R.drawable.ic_streamer,active==google,Modifier.weight(1f)){select("google")}
        }
-       HorizontalDivider(color=colors.onSurface.copy(alpha=.12f))
+       HorizontalDivider(color=colors.onSurface.copy(alpha=.08f),modifier=Modifier.padding(horizontal=3.dp))
        if(page==0){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
          Rocker("VOL",Icons.Default.Add,Icons.Default.Remove,Icons.Default.VolumeOff,"KEY_VOLUP","KEY_VOLDOWN","KEY_MUTE",Modifier.weight(1f),press)
          Rocker("CH",Icons.Default.KeyboardArrowUp,Icons.Default.KeyboardArrowDown,Icons.Default.Input,"KEY_CHUP","KEY_CHDOWN","KEY_SOURCE",Modifier.weight(1f),press)
         }
-        Card(shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){
-         Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        Card(shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){
+         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
           Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){SmallKey(Icons.Default.TouchApp,"Touchpad"){ui.launch{pager.animateScrollToPage(1)}};Spacer(Modifier.weight(1f));TextButton(onClick={numbers=true}){Text("123",color=colors.onSurface)}}
-          Dpad(press)
-          Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.SpaceAround){SmallKey(Icons.Default.Reply,"Back"){press("KEY_RETURN")};SmallKey(Icons.Default.Home,"Home"){press("KEY_HOME")};SmallKey(Icons.Default.Settings,"TV settings"){press("KEY_MENU")}}
+          Dpad(press,padSize)
+          Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.SpaceAround){SmallKey(Icons.Default.Reply,"Back"){press("KEY_RETURN")};SmallKey(Icons.Default.Home,"Home"){press("KEY_HOME")};SmallKey(Icons.Default.Settings,"TV settings"){press("KEY_MENU")}}
          }
         }
        }else{
         val latestPress by rememberUpdatedState(press)
-        Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(26.dp)).background(colors.surface)
+        Box(Modifier.fillMaxWidth().height((availableHeight-210.dp).coerceIn(240.dp,370.dp)).clip(RoundedCornerShape(22.dp)).background(colors.surface).border(1.dp,colors.onSurface.copy(alpha=.08f),RoundedCornerShape(22.dp))
          .pointerInput(Unit){detectTapGestures(onTap={latestPress("KEY_ENTER")})}
          .pointerInput(Unit){var x=0f;var y=0f;detectDragGestures(onDragStart={x=0f;y=0f},onDragEnd={if(abs(x)>abs(y)){if(abs(x)>20)latestPress(if(x>0)"KEY_RIGHT" else "KEY_LEFT")}else if(abs(y)>20)latestPress(if(y>0)"KEY_DOWN" else "KEY_UP")}){change,amount->change.consume();x+=amount.x;y+=amount.y}},contentAlignment=Alignment.Center){
-         Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.TouchApp,null,modifier=Modifier.size(48.dp));Spacer(Modifier.height(12.dp));Text(tr("Swipe to navigate","Desliza para navegar"));Text(tr("Tap to select","Toca para seleccionar"),style=MaterialTheme.typography.bodySmall)}
+         Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.size(70.dp).clip(CircleShape).background(colors.surfaceVariant),contentAlignment=Alignment.Center){Icon(Icons.Default.TouchApp,null,modifier=Modifier.size(30.dp),tint=colors.onSurface.copy(alpha=.65f))};Text(tr("Swipe to navigate","Desliza para navegar"),style=MaterialTheme.typography.titleSmall);Text(tr("Tap to select","Toca para seleccionar"),style=MaterialTheme.typography.bodySmall,color=colors.onSurface.copy(alpha=.6f))}
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){SmallKey(Icons.Default.Reply,"Back"){press("KEY_RETURN")};SmallKey(Icons.Default.Home,"Home"){press("KEY_HOME")};SmallKey(Icons.Default.VolumeOff,"Mute"){press("KEY_MUTE")};SmallKey(Icons.Default.Settings,"TV settings"){press("KEY_MENU")}}
+        Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceEvenly){SmallKey(Icons.Default.Reply,"Back"){press("KEY_RETURN")};SmallKey(Icons.Default.Home,"Home"){press("KEY_HOME")};SmallKey(Icons.Default.VolumeOff,"Mute"){press("KEY_MUTE")};SmallKey(Icons.Default.Settings,"TV settings"){press("KEY_MENU")};SmallKey(Icons.Default.Dialpad,"Directional remote"){ui.launch{pager.animateScrollToPage(0)}}}}
        }
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){SmallKey(Icons.Default.FastRewind,"Rewind"){press("KEY_REWIND")};SmallKey(Icons.Default.PlayArrow,"Play"){press("KEY_PLAY")};SmallKey(Icons.Default.Pause,"Pause"){press("KEY_PAUSE")};SmallKey(Icons.Default.FastForward,"Forward"){press("KEY_FF")}}
-       if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=colors.onSurface.copy(alpha=.7f),modifier=Modifier.padding(4.dp))
+       if(message.isNotBlank()&&!message.startsWith("HDMI "))Text(message,style=MaterialTheme.typography.bodySmall,color=colors.onSurface.copy(alpha=.7f),modifier=Modifier.padding(horizontal=4.dp))
+       Spacer(Modifier.weight(1f))
+       Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=colors.surface)){
+        Row(Modifier.fillMaxWidth().padding(vertical=3.dp),horizontalArrangement=Arrangement.SpaceEvenly){SmallKey(Icons.Default.FastRewind,"Rewind"){press("KEY_REWIND")};SmallKey(Icons.Default.PlayArrow,"Play"){press("KEY_PLAY")};SmallKey(Icons.Default.Pause,"Pause"){press("KEY_PAUSE")};SmallKey(Icons.Default.FastForward,"Forward"){press("KEY_FF")}}
+       }
+       }
       }
      }
-     Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.Center){repeat(2){i->Box(Modifier.padding(horizontal=4.dp).size(7.dp).clip(CircleShape).background(colors.onSurface.copy(alpha=if(pager.currentPage==i).9f else .3f)).clickable{ui.launch{pager.animateScrollToPage(i)}})}}
+     Row(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalArrangement=Arrangement.Center){repeat(2){i->Box(Modifier.size(width=42.dp,height=30.dp).clip(RoundedCornerShape(12.dp)).clickable{ui.launch{pager.animateScrollToPage(i)}},contentAlignment=Alignment.Center){Box(Modifier.size(width=if(pager.currentPage==i)17.dp else 6.dp,height=5.dp).clip(CircleShape).background(colors.onSurface.copy(alpha=if(pager.currentPage==i).85f else .25f)))}}}
     }
    }
    if(numbers)AlertDialog(onDismissRequest={numbers=false},title={Text("123")},text={Column{listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("0","Enter","Back")).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){row.forEach{n->TextButton(onClick={press(when(n){"Enter"->"KEY_ENTER";"Back"->"KEY_RETURN";else->"KEY_"+n})}){Text(n)}}}}}},confirmButton={TextButton(onClick={numbers=false}){Text(tr("Close","Cerrar"))}})
@@ -131,51 +145,77 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun InputCard(title:String,port:Int,icon:Int,active:Boolean,modifier:Modifier,click:()->Unit){
   val c=MaterialTheme.colorScheme
-  Card(onClick=click,modifier=modifier.height(86.dp),shape=RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=if(active)c.primary.copy(alpha=.15f) else c.surface)){
-   Row(Modifier.fillMaxSize().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Icon(painterResource(icon),title,tint=Color.Unspecified,modifier=Modifier.size(36.dp));Spacer(Modifier.width(9.dp));Column{Text(title,fontWeight=FontWeight.SemiBold,maxLines=1);Text("HDMI "+port,style=MaterialTheme.typography.bodySmall,color=c.onSurface.copy(alpha=.65f))}}
-  }
- }
- @Composable private fun SmallKey(icon:ImageVector,desc:String,click:()->Unit){IconButton(onClick=click,modifier=Modifier.size(48.dp)){Icon(icon,desc,modifier=Modifier.size(25.dp))}}
- @Composable private fun RoundKey(icon:ImageVector,desc:String,click:()->Unit){val c=MaterialTheme.colorScheme;Box(Modifier.size(54.dp).clip(CircleShape).background(c.surfaceVariant).clickable(onClick=click),contentAlignment=Alignment.Center){Icon(icon,desc,modifier=Modifier.size(28.dp))}}
- @Composable private fun Rocker(label:String,plus:ImageVector,minus:ImageVector,extra:ImageVector,k1:String,k2:String,k3:String,modifier:Modifier,press:(String)->Unit){
-  val c=MaterialTheme.colorScheme
-  Card(modifier=modifier,shape=RoundedCornerShape(23.dp),colors=CardDefaults.cardColors(containerColor=c.surface)){Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium,color=c.onSurface.copy(alpha=.65f));RoundKey(plus,label+" up"){press(k1)}}
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RoundKey(extra,if(label=="VOL")"Mute" else "Source"){press(k3)};RoundKey(minus,label+" down"){press(k2)}}
-  }}
- }
- @Composable private fun Dpad(press:(String)->Unit){
-  val c=MaterialTheme.colorScheme
-  BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-   val side=minOf(maxWidth,252.dp)
-   Box(Modifier.size(side).clip(CircleShape).background(c.surfaceVariant).border(1.dp,c.onSurface.copy(alpha=.12f),CircleShape)){
-    IconButton(onClick={press("KEY_UP")},modifier=Modifier.align(Alignment.TopCenter).padding(top=5.dp).size(side*.28f)){Icon(Icons.Default.KeyboardArrowUp,"Up",modifier=Modifier.size(31.dp))}
-    IconButton(onClick={press("KEY_DOWN")},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).size(side*.28f)){Icon(Icons.Default.KeyboardArrowDown,"Down",modifier=Modifier.size(31.dp))}
-    IconButton(onClick={press("KEY_LEFT")},modifier=Modifier.align(Alignment.CenterStart).padding(start=5.dp).size(side*.28f)){Icon(Icons.Default.KeyboardArrowLeft,"Left",modifier=Modifier.size(31.dp))}
-    IconButton(onClick={press("KEY_RIGHT")},modifier=Modifier.align(Alignment.CenterEnd).padding(end=5.dp).size(side*.28f)){Icon(Icons.Default.KeyboardArrowRight,"Right",modifier=Modifier.size(31.dp))}
-    Box(Modifier.align(Alignment.Center).size(side*.42f).clip(CircleShape).background(c.surface).clickable{press("KEY_ENTER")},contentAlignment=Alignment.Center){Text("OK")}
+  Card(onClick=click,modifier=modifier.height(66.dp),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,if(active)c.primary.copy(alpha=.6f) else c.onSurface.copy(alpha=.05f)),colors=CardDefaults.cardColors(containerColor=if(active)c.primary.copy(alpha=.09f) else c.surface)){
+   Row(Modifier.fillMaxSize().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically){
+    Icon(painterResource(icon),title,tint=if(icon==R.drawable.ic_ps)c.onSurface else Color.Unspecified,modifier=Modifier.size(30.dp))
+    Spacer(Modifier.width(9.dp))
+    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+     Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("HDMI "+port,style=MaterialTheme.typography.labelSmall,color=c.onSurface.copy(alpha=.6f))
+    }
+    if(active)Box(Modifier.size(5.dp).clip(CircleShape).background(c.primary))
    }
   }
  }
- @Composable private fun PrefRow(label:String,value:Boolean,change:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(value,change)}}
+ @Composable private fun SmallKey(icon:ImageVector,desc:String,click:()->Unit){IconButton(onClick=click,modifier=Modifier.size(48.dp)){Icon(icon,desc,modifier=Modifier.size(22.dp))}}
+ @Composable private fun RoundKey(icon:ImageVector,desc:String,click:()->Unit){
+  val c=MaterialTheme.colorScheme
+  Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(c.surfaceVariant,c.surfaceVariant.copy(alpha=.65f)))).border(1.dp,c.onSurface.copy(alpha=.055f),CircleShape).clickable(onClick=click),contentAlignment=Alignment.Center){Icon(icon,desc,modifier=Modifier.size(25.dp))}
+ }
+ @Composable private fun Rocker(label:String,plus:ImageVector,minus:ImageVector,extra:ImageVector,k1:String,k2:String,k3:String,modifier:Modifier,press:(String)->Unit){
+  val c=MaterialTheme.colorScheme
+  Card(modifier=modifier,shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=c.surface)){
+   Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+     Text(label,Modifier.weight(1f).padding(start=7.dp),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Medium,color=c.onSurface.copy(alpha=.6f))
+     RoundKey(plus,label+" up"){press(k1)}
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RoundKey(extra,if(label=="VOL")"Mute" else "Source"){press(k3)};RoundKey(minus,label+" down"){press(k2)}}
+   }
+  }
+ }
+ @Composable private fun Dpad(press:(String)->Unit,preferredSize:androidx.compose.ui.unit.Dp){
+  val c=MaterialTheme.colorScheme
+  BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+   val side=minOf(maxWidth,preferredSize)
+   Box(Modifier.size(side).clip(CircleShape).background(Brush.verticalGradient(listOf(c.surfaceVariant,c.surfaceVariant.copy(alpha=.72f)))).border(1.dp,c.onSurface.copy(alpha=.09f),CircleShape)){
+    IconButton(onClick={press("KEY_UP")},modifier=Modifier.align(Alignment.TopCenter).padding(top=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowUp,"Up",modifier=Modifier.size(28.dp))}
+    IconButton(onClick={press("KEY_DOWN")},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowDown,"Down",modifier=Modifier.size(28.dp))}
+    IconButton(onClick={press("KEY_LEFT")},modifier=Modifier.align(Alignment.CenterStart).padding(start=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowLeft,"Left",modifier=Modifier.size(28.dp))}
+    IconButton(onClick={press("KEY_RIGHT")},modifier=Modifier.align(Alignment.CenterEnd).padding(end=3.dp).size(side*.29f)){Icon(Icons.Default.KeyboardArrowRight,"Right",modifier=Modifier.size(28.dp))}
+    Box(Modifier.align(Alignment.Center).size(side*.45f).clip(CircleShape).background(c.surface).border(1.dp,c.onSurface.copy(alpha=.1f),CircleShape).clickable{press("KEY_ENTER")},contentAlignment=Alignment.Center){Text("OK",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Medium)}
+   }
+  }
+ }
+ @Composable private fun PrefRow(label:String,value:Boolean,change:(Boolean)->Unit){
+  Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f).padding(end=12.dp),style=MaterialTheme.typography.bodyMedium);Switch(value,change)}
+ }
+ @Composable private fun PrefSection(title:String){
+  Text(title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp,bottom=2.dp))
+ }
  @Composable private fun SettingsDialog(tr:(String,String)->String,ps:Int,google:Int,hardware:Boolean,stay:Boolean,haptic:Boolean,dark:Boolean,spanish:Boolean,notify:Boolean,close:()->Unit,ports:(Int,Int)->Unit,pref:(String,Boolean)->Unit){
   var ip by remember{mutableStateOf(tv.ip)};var mac by remember{mutableStateOf(tv.mac)};var plain by remember{mutableStateOf(tv.prefs.getBoolean("plain",false))};var error by remember{mutableStateOf("")}
+  var room by remember{mutableStateOf(tv.prefs.getString("room","") ?: "")}
   var scanning by remember{mutableStateOf(false)};var devices by remember{mutableStateOf(emptyList<TvClient.TvInfo>())};val ui=rememberCoroutineScope()
-  fun save(reset:Boolean){if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()};close()}
+  fun save(reset:Boolean){if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.prefs.edit().putString("room",room.trim()).apply();QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
   AlertDialog(onDismissRequest=close,title={Text(tr("Preferences","Preferencias"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   PrefSection(tr("Connection","Conexión"))
    OutlinedTextField(ip,{ip=it},label={Text("TV IP")},singleLine=true,placeholder={Text("192.168.1.100")})
    OutlinedTextField(mac,{mac=it},label={Text("Wi-Fi MAC (optional)")},singleLine=true)
    PrefRow(tr("Use port 8001 (unencrypted)","Puerto 8001 (sin cifrar)"),plain){plain=it}
    OutlinedButton(enabled=!scanning,onClick={scanning=true;ui.launch{devices=tv.discover();scanning=false;if(devices.isEmpty())error="No TVs found; enter IP manually."}}){Text(if(scanning)"Searching…" else tr("Discover TVs","Buscar TV"))}
    devices.forEach{d->TextButton(onClick={ip=d.ip;mac=d.mac;error=""}){Text(d.name+" · "+d.ip)}}
    TextButton(onClick={save(true)}){Text(tr("Reset pairing","Reiniciar conexión"))}
-   HorizontalDivider();Text("HDMI shortcuts",fontWeight=FontWeight.SemiBold)
+   OutlinedTextField(room,{room=it},label={Text(tr("Room (optional)","Habitación (opcional)"))},singleLine=true)
+   HorizontalDivider();PrefSection(tr("HDMI shortcuts","Entradas HDMI"))
    Text("PS5: HDMI "+ps+" / Google TV: HDMI "+google)
    OutlinedButton(onClick={ports(google,ps)}){Text(tr("Swap HDMI ports","Intercambiar puertos"))}
+   HorizontalDivider();PrefSection(tr("Controls","Controles"))
    PrefRow(tr("Phone volume buttons","Botones de volumen"),hardware){pref("hardware",it)}
    PrefRow(tr("Keep screen awake","Pantalla activa"),stay){pref("awake",it)}
    PrefRow(tr("Haptic feedback","Vibración"),haptic){pref("haptic",it)}
    PrefRow(tr("Quick notification","Notificación rápida"),notify){pref("notification",it)}
+   HorizontalDivider();PrefSection(tr("Appearance","Apariencia"))
    PrefRow(tr("Dark mode","Modo oscuro"),dark){pref("dark",it)}
    PrefRow("Español",spanish){pref("spanish",it)}
    if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
