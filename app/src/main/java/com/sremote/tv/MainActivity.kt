@@ -219,6 +219,7 @@ class MainActivity:ComponentActivity(){
   var macro1 by remember{mutableStateOf(tv.sourceMacro(1))}
   var macro2 by remember{mutableStateOf(tv.sourceMacro(2))}
   var testing by remember{mutableStateOf(false)}
+  val ui=rememberCoroutineScope()
   fun testSource(port:Int,raw:String){
    val steps=Protocol.sourceSteps(raw)
    if(steps==null){error="Use up to 12 LEFT, RIGHT, UP, DOWN commands ending with ENTER.";return}
@@ -228,7 +229,7 @@ class MainActivity:ComponentActivity(){
     testing=false;error=if(ok) "Watch the TV to confirm the source." else "Source test failed. Connect to the TV first."
    }
   }
-  var scanning by remember{mutableStateOf(false)};var devices by remember{mutableStateOf(emptyList<TvClient.TvInfo>())};val ui=rememberCoroutineScope()
+  var scanning by remember{mutableStateOf(false)};var devices by remember{mutableStateOf(emptyList<TvClient.TvInfo>())}
   fun save(reset:Boolean){if(Protocol.sourceSteps(macro1)==null||Protocol.sourceSteps(macro2)==null){error="Invalid HDMI sequence. End with ENTER, or leave blank.";return};if(!Protocol.localIp(ip.trim())){error="Enter a private IPv4 address";return};if(mac.isNotBlank()&&!runCatching{Protocol.magic(mac.trim())}.isSuccess){error="Invalid MAC";return};tv.saveSourceMacros(macro1,macro2);tv.prefs.edit().putString("room",room.trim()).apply();tv.setAlias(alias.trim());QuickControls.show(this@MainActivity);if(reset||ip.trim()!=tv.ip||mac.trim()!=tv.mac||plain!=tv.prefs.getBoolean("plain",false)){tv.scope.launch{tv.configure(ip.trim(),mac.trim(),plain,reset);tv.connect()}}else if(tv.state.value!="Connected"){tv.scope.launch{tv.connect()}};close()}
   AlertDialog(onDismissRequest=close,title={Text(tr("Preferences","Preferencias"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    PrefSection(tr("Connection","Conexión"))
