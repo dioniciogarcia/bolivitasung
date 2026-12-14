@@ -144,12 +144,12 @@ class TvClient private constructor(context: Context) {
  }
  data class TvInfo(val ip:String,val name:String,val model:String,val mac:String)
  private fun info(address:String,net:Network):TvInfo?=runCatching{
-  if(!Protocol.localIp(address))return null
+  if(!Protocol.localIp(address))return@runCatching null
   basic(net).build().newCall(Request.Builder().url("http://"+address+":8001/api/v2/").build()).execute().use{r->
-   if(!r.isSuccessful)return null
-   val j=JSONObject(r.body?.string()?:return null); val d=j.optJSONObject("device")?:return null
+   if(!r.isSuccessful)return@runCatching null
+   val j=JSONObject(r.body?.string()?:return@runCatching null); val d=j.optJSONObject("device")?:return@runCatching null
    val model=d.optString("modelName",d.optString("model"))
-   if(model.isBlank() || !(d.optString("OS").contains("Tizen",true)||j.optString("type").contains("Samsung",true)||d.optString("remote_available")=="true"))return null
+   if(model.isBlank() || !(d.optString("OS").contains("Tizen",true)||j.optString("type").contains("Samsung",true)||d.optString("remote_available")=="true"))return@runCatching null
    TvInfo(address,d.optString("name",j.optString("name","Samsung TV")),model,d.optString("wifiMac"))
   }
  }.getOrNull()
